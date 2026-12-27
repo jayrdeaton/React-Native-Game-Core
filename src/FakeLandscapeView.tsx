@@ -55,7 +55,7 @@ export function FakeLandscapeView({ rotation = 0, passThrough = false, style, ch
 
   const rotated = rotation === 90 || rotation === -90
   if (!rotated) {
-    const { outer, inner } = splitStyle(StyleSheet.flatten(style))
+    const { outer, inner } = splitStyle(StyleSheet.flatten(style) ?? undefined)
     return (
       <View style={outer} pointerEvents='box-none'>
         <View style={[styles.fillOuter, inner, toRotationStyle(rotation)]} pointerEvents={innerPointerEvents}>
