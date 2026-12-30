@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type ComponentRef, useCallback, useEffect, useRef, useState } from 'react'
 import type { LayoutChangeEvent, View } from 'react-native'
 
 // Deliberately not imported from './useSettledLayout' - that specifier resolves to THIS file on
@@ -27,7 +27,7 @@ export type UseSettledLayoutResult<T> = {
 // whether a correction was needed - see useSettledWindowDimensions.web.ts's own comment for why:
 // confirmed by hand that a @shopify/react-native-skia web <Canvas> can already have the right size
 // and still never paint its first frame without a real 'resize' *event*, independent of props/state.
-export function useSettledLayout<T extends View = View>(): UseSettledLayoutResult<T> {
+export function useSettledLayout<T extends ComponentRef<typeof View> = ComponentRef<typeof View>>(): UseSettledLayoutResult<T> {
   const ref = useRef<T>(null)
   const [size, setSize] = useState<SettledLayoutSize | null>(null)
 

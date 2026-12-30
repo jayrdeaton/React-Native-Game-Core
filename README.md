@@ -367,7 +367,7 @@ return (
   `useWindowDimensions` itself. On the web it reads `window.innerWidth`/`innerHeight` directly, follows
   every `resize` event, and reads again two animation frames after mount; it reports `fontScale` 1 and
   `scale` as `window.devicePixelRatio`.
-- **`useSettledLayout<T extends View = View>()`** returns `{ ref, onLayout, size }`: put `ref` and
+- **`useSettledLayout<T extends ComponentRef<typeof View> = ComponentRef<typeof View>>()`** returns `{ ref, onLayout, size }`: put `ref` and
   `onLayout` on the container, and `size` is `{ width, height }` once measured (`null` before). On native
   it's a plain `onLayout` measurement. On the web, if `onLayout` hasn't reported a non-zero size two
   animation frames after mount, it measures the element itself (`getBoundingClientRect()`).
