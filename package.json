@@ -1,6 +1,6 @@
 {
   "name": "@tastic/core",
-  "version": "0.19.2",
+  "version": "0.20.0",
   "description": "What @tastic game packages share: Vec2 and vector math, clamp, a dt-clamped game-loop hook, and orientation state",
   "keywords": [
     "react-native",
