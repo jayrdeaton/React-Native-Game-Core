@@ -30,7 +30,8 @@ whichever package happens to need it first.
   likely on touch (native, or a phone's or tablet's browser: a touch screen without a mouse or
   trackpad as its primary pointer) vs. at a computer (any other browser, however thin its window)?
   Useful for deciding whether to offer a keyboard-scheme picker or lean on touch/swipe controls.
-  Always `true` on native.
+  Always `true` on native, except in an iOS app running on a Mac, a computer like any other. Only an app with
+  `@tastic/input`'s native module (the version that adds `@tastic/input/keys`) can tell.
 - **`useBackgroundPause(shouldPause)`** - latches a pause when the app leaves the foreground mid-match
   and holds it until the player taps Resume. See its own section below.
 - **`computeContentBounds(windowWidth, maxContentWidth)`**: caps a width at `maxContentWidth` and

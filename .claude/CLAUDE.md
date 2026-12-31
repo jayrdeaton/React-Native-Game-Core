@@ -55,7 +55,7 @@ src/
   fixedStepAccumulator.ts         - createFixedStepAccumulator(stepMs, maxSteps): pure fixed-timestep bookkeeping (advance(dtMs) returns whole steps to run, capped; alpha; reset), counted in integer ticks of 1/39,600 ms
   useBackgroundPause.ts           - latches a pause when AppState leaves 'active' while a lazy shouldPause() getter is true; holds until resume() (games show a Paused dialog)
   useGameLoop.ts                  - drives onTick(dt) once per animation frame while enabled, via computeClampedDt internally; toggling enabled off/on resets the timestamp baseline so the next tick is dt = 1
-  useIsTouchPrimaryDevice.ts       - native implementation: always returns true
+  useIsTouchPrimaryDevice.ts       - native implementation: true, except in an iOS app on a Mac (@tastic/input's TasticInput module, read by name)
   useIsTouchPrimaryDevice.web.ts   - web implementation: touch-primary heuristic: no matchMedia('(pointer: fine)'), and maxTouchPoints > 0 or '(pointer: coarse)' (whatever the window's width, since 2026-11-07); live-updated on resize and matchMedia change
   useSettledWindowDimensions.ts     - native implementation: plain re-export of react-native's useWindowDimensions
   useSettledWindowDimensions.web.ts - web implementation: reads window.innerWidth/innerHeight directly (not react-native-web's Dimensions module) and re-checks two animation frames after mount, fixing a real race where the first reading is wrong and nothing forces a correction
@@ -77,7 +77,7 @@ Platform resolution note: `package.json`'s `"react-native"` and `"browser"` expo
 - `createFixedStepState(stepMs, maxSteps)` / `FixedStepState` (`{ ticks, stepTicks, capTicks }`), `advanceFixedStep(state, dtMs)`, `fixedStepAlpha(state)`, `resetFixedStep(state)` - the accumulator as `'worklet'` functions on a plain object, for a simulation stepped on the UI thread
 - `useBackgroundPause(shouldPause)` / `BackgroundPause`, returning `{ backgroundPaused, resume }`: `shouldPause` is a `() => boolean` read only when the app leaves the foreground ('background', or iOS 'inactive'); the latch survives the return to 'active' and only `resume()` clears it, so a game folds `backgroundPaused` into its own `paused` and shows a Paused dialog whose Resume calls `resume()`. Web needs no .web file: react-native-web's AppState already reports 'background' while the tab is hidden
 - `useGameLoop(onTick, { enabled, maxDt? })` / `UseGameLoopOptions` - drives `onTick(dt)` every animation frame while `enabled` is true; `maxDt` defaults to 2.5
-- `useIsTouchPrimaryDevice()` - best-effort touch-vs-keyboard/mouse capability detection; always `true` on native
+- `useIsTouchPrimaryDevice()` - best-effort touch-vs-keyboard/mouse capability detection; `true` on native, except in an iOS app on a Mac
 
 ## Peer Dependencies
 

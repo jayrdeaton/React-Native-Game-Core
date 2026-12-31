@@ -1,9 +1,9 @@
-// Native always is touch - there's no keyboard/mouse-vs-touch ambiguity to detect on a real device.
-// (LightCycles' own copy of this hook returns false here, but only because that app gates its
-// keyboard-scheme UI on Platform.OS directly and never actually reads this value on native - as a
-// standalone, general-purpose hook, true is the semantically correct answer for "is a real device
-// touch-primary".) See useIsTouchPrimaryDevice.web.ts for the actual capability detection this stands
-// in for on native.
+// A phone or tablet is always touch: true. The one native exception is an iOS app running on a Mac, a computer
+// with a keyboard and mouse like the ones useIsTouchPrimaryDevice.web.ts finds. Only native code can tell it from
+// an iPad, so @tastic/input's module (TasticInput) reports it, read here off Expo's own registry by name: core
+// has no native code, and @tastic/input depends on core, not the other way round. An app without that module
+// reads as touch on a Mac too.
 export function useIsTouchPrimaryDevice(): boolean {
-  return true
+  const modules = (globalThis as { expo?: { modules?: { TasticInput?: { isMac?: boolean } } } }).expo?.modules
+  return modules?.TasticInput?.isMac !== true
 }
