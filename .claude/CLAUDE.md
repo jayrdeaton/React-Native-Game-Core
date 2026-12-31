@@ -4,7 +4,7 @@ This file provides guidance to Claude Code when working in this repository.
 
 # @tastic/core
 
-Required foundation for `@tastic/*` game packages: `Vec2` and vector math, `clamp`, a dt-clamped RAF game-loop hook, and environment-capability detection (touch-primary vs. keyboard-likely).
+What `@tastic` game packages share: `Vec2` and vector math, `clamp`, a dt-clamped game-loop hook, a fixed simulation step, and orientation state. **Anything an app that isn't a game would want too goes in `@rific/core`, not here** (Jay, 2026-12-30: general hooks had ended up in a games package).
 
 Part of the `@tastic` package ecosystem. Published at https://www.npmjs.com/package/@tastic/core.
 
@@ -33,6 +33,16 @@ npm run release:patch   # or release:minor / release:major - bumps version, then
 
 `preversion` runs `npm run verify` first. The `publish.yml` workflow fires on `v*` tags and delegates to the shared `infinitetoken/Workflows/.github/workflows/npm-publish.yml@v1` reusable workflow (`id-token: write` permission for OIDC).
 
+## What left (2026-12-30, for 0.20.0)
+
+From the audit of the `@rific` and `@tastic` packages. The sections below name these as they were:
+
+- **To `@rific/core` 0.6.0:** `useIsTouchPrimaryDevice` (an iOS app on a Mac is told to it by `@tastic/input/keys` now, not read off `@tastic/input`'s module by name), `useSettledLayout` and `useSettledWindowDimensions`, with their notes.
+- **To `@tastic/input`:** the `./interface-orientation` entry (`edgeDip`, `tiltToScreenAxes`, `trackInterfaceOrientation`), with its notes, and the optional `expo-screen-orientation` peer.
+- **To `@tastic/shell`:** `useThemedRootBackground`, its only user, and the `expo-system-ui` peer. That was this package's only import side effect, so `sideEffects` is false again.
+- **Deleted:** `FakeLandscapeView`, `rotateDimensions` and `toRotationStyle`. Jay: they're "from when I was hand doing rotation logic", and nothing used them. `rotateInsets` and `ViewRotation` stay, for PuckTastic's boards.
+- **`clamp` stays**, though `@rific/core` exports one too: headless and UI-thread code takes it from `./math`, which loads neither react nor react-native.
+
 ## The OS turns, this package reads the window (0.15, 2026-11-06)
 
 Jay called the drawn rotation "a misguided venture" (2026-11-06): the accelerometer sensing felt janky, and since iPadOS 27 `requireFullScreen` no longer stops an app being resizable, so a portrait-locked app showed as a portrait window, or sideways, on a landscape iPad. DuelTastic, PuckTastic and CardTastic (the Solitaire repo) move to the OS: phones that need it stay `orientation: portrait`, tablets rotate with the OS (Android too, without `appCategory="game"`), CardTastic's phones rotate. The plan, with what each app and package does, is `dueltastic-pucktastic-rotation-plan.md` in the Swirlio side-session notes; this is its step 1.
@@ -42,7 +52,7 @@ Jay called the drawn rotation "a misguided venture" (2026-11-06): the accelerome
 - **Kept, inert, until @tastic/hud stopped calling them, then removed (2026-11-17, see "The inert helpers removed" below):** `useRotation`, `useRotatedWindowDimensions`, `useRotationAwareStatusBar`, `getViewRotation`, `getFixedZoneRotation`, `OrientationProvider`. Keeping them was release ordering, not compatibility for old clients: an app on `^0.14.0` never picks up 0.15.
 - **New entry `@tastic/core/interface-orientation`** (`src/interfaceOrientation/`): `tiltToScreenAxes`, `interfaceOrientationFromHold` and `trackInterfaceOrientation()` (`{ current(heldRotation), remove() }`, for use inside a DeviceMotion listener's effect), moved from Swirlio's `constants/tiltOrientation.ts` and `useTiltGravityCenter.ts` for PuckTastic's tilt steering on a turned iPad. Its own entry (tsup entry, `exports`, `typesVersions`) because it imports `expo-screen-orientation`, an optional peer (`>=58.0.0`); `interfaceOrientationEntry.test.ts` checks the root barrel never reaches it. Swirlio moves onto it after its own rotation change is committed.
 - **Dependencies:** dev `expo` ~58.0.23, `expo-system-ui` ~58.0.7, `expo-screen-orientation` ~58.0.4, `react-native` ^0.88.1 (SDK 58), `tsup` ^9.0.0 (built as before, no config change). Not moved: ESLint 10 and TypeScript 7 (as in the apps: the lint plugins and typescript-eslint don't support them yet).
-- The sections below on the rotation components, the config plugin, `portraitWhileKeyboard` and the status bar are history from before 0.15, except `FakeLandscapeView`'s element-tree rule and its 0/180 style split, which still hold.
+- The sections below on the rotation components, the config plugin, `portraitWhileKeyboard` and the status bar are history from before 0.15.
 
 ## Architecture
 
@@ -54,18 +64,11 @@ src/
   computeClampedDt.ts             - converts a raw rAF timestamp gap into a clamped, frame-rate-independent dt multiplier (dt = 1 means one nominal 60fps frame); returns 1 when there's no prior timestamp. Also exports NOMINAL_FRAME_MS (1000 / 60), the frame it measures in
   fixedStepAccumulator.ts         - createFixedStepAccumulator(stepMs, maxSteps): pure fixed-timestep bookkeeping (advance(dtMs) returns whole steps to run, capped; alpha; reset), counted in integer ticks of 1/39,600 ms
   useBackgroundPause.ts           - latches a pause when AppState leaves 'active' while a lazy shouldPause() getter is true; holds until resume() (games show a Paused dialog)
+  insets.ts, rotation.ts          - rotateInsets: safe-area insets on the edges of content laid out turned, and its ViewRotation type
+  useOrientationState.tsx         - the seat mode from the window's shape, and getOrientationSnapshot, read once
+  math/index.ts                   - the ./math entry
   useGameLoop.ts                  - drives onTick(dt) once per animation frame while enabled, via computeClampedDt internally; toggling enabled off/on resets the timestamp baseline so the next tick is dt = 1
-  useIsTouchPrimaryDevice.ts       - native implementation: true, except in an iOS app on a Mac (@tastic/input's TasticInput module, read by name)
-  useIsTouchPrimaryDevice.web.ts   - web implementation: touch-primary heuristic: no matchMedia('(pointer: fine)'), and maxTouchPoints > 0 or '(pointer: coarse)' (whatever the window's width, since 2026-11-07); live-updated on resize and matchMedia change
-  useSettledWindowDimensions.ts     - native implementation: plain re-export of react-native's useWindowDimensions
-  useSettledWindowDimensions.web.ts - web implementation: reads window.innerWidth/innerHeight directly (not react-native-web's Dimensions module) and re-checks two animation frames after mount, fixing a real race where the first reading is wrong and nothing forces a correction
 ```
-
-### The web canvas-sizing race this package exists to fix
-
-Added 2026-09-11 after a fleet-wide QA pass found several games (HexFleet, Ember-Vein, BoxHockey, and latently Asteroids/Minesweeper) rendering a blank Skia canvas or game world on the very first web load - fixed instantly by any window resize, which was the tell. Root cause: `useWindowDimensions()` from `react-native-web` can report a wrong size on the very first render through Expo Router's web output, and nothing forces a re-render to correct it unless a real `resize` event happens to fire afterward. This is a timing race in react-native-web itself, not a bug in any one game - which is why the fix lives here rather than being patched per-app. `useSettledWindowDimensions` is a drop-in replacement: same shape as `useWindowDimensions()`, but on web it independently re-reads the true window size two animation frames after mount (after layout has genuinely settled) and only ever corrects that first reading - a real resize afterward is tracked normally via its own listener, so there's no staleness risk once it's caught up. Every game with a `useWindowDimensions()`-sized Skia canvas should use this instead, even ones that haven't visibly hit the race yet - it's a timing race, not a deterministic per-game difference, so "hasn't shown it in testing" isn't the same as "isn't affected."
-
-Platform resolution note: `package.json`'s `"react-native"` and `"browser"` export conditions both point straight at `src/index.ts` (not `dist/`), so Metro/webpack's platform-extension resolver picks `useIsTouchPrimaryDevice.web.ts` over the base `.ts` file on web builds. The `dist/` build (used by the plain Node `"import"`/`"require"` conditions, via tsup) has no such resolver, so it bakes in the native (always-`true`) implementation - a consumer resolving through those conditions never gets the web heuristic.
 
 ## Public API
 
@@ -77,16 +80,15 @@ Platform resolution note: `package.json`'s `"react-native"` and `"browser"` expo
 - `createFixedStepState(stepMs, maxSteps)` / `FixedStepState` (`{ ticks, stepTicks, capTicks }`), `advanceFixedStep(state, dtMs)`, `fixedStepAlpha(state)`, `resetFixedStep(state)` - the accumulator as `'worklet'` functions on a plain object, for a simulation stepped on the UI thread
 - `useBackgroundPause(shouldPause)` / `BackgroundPause`, returning `{ backgroundPaused, resume }`: `shouldPause` is a `() => boolean` read only when the app leaves the foreground ('background', or iOS 'inactive'); the latch survives the return to 'active' and only `resume()` clears it, so a game folds `backgroundPaused` into its own `paused` and shows a Paused dialog whose Resume calls `resume()`. Web needs no .web file: react-native-web's AppState already reports 'background' while the tab is hidden
 - `useGameLoop(onTick, { enabled, maxDt? })` / `UseGameLoopOptions` - drives `onTick(dt)` every animation frame while `enabled` is true; `maxDt` defaults to 2.5
-- `useIsTouchPrimaryDevice()` - best-effort touch-vs-keyboard/mouse capability detection; `true` on native, except in an iOS app on a Mac
 
 ## Peer Dependencies
 
-- `react` (>=19.0.0) - required. `Vec2`/`clamp`/`computeClampedDt`'s own source has no dependency, but the package ships as a single bundle (one `tsup` entry, `src/index.ts` re-exporting everything) alongside `useGameLoop`/`useIsTouchPrimaryDevice`, which do import `react` - so the compiled `dist/index.js`/`.mjs` has a real top-level `require("react")`/`import` regardless of which exports a consumer actually uses. Every real consumer in the fleet is a React Native app anyway (which always has `react` installed by definition), so this has never been a practical problem - just worth knowing the "dependency-free" framing describes the source files, not the shipped bundle. Would need a separate build entry (and a new subpath export) to actually decouple them; not planned unless a genuinely non-React consumer shows up.
+- `react` (>=19.0.0) and `react-native` (>=0.76.0), for the root entry. `./math` loads neither.
 
 ## Testing
 
 - Framework: Jest (`@infinitetoken/jest-config/react-native`), jsdom environment
-- `src/__mocks__/react-native.ts` stands in for `react-native` (plus an `expo-system-ui` mock). It has `AppState` + `emitAppState`/`appStateListeners` for `useBackgroundPause.test.tsx`, and `Dimensions.get` for `getOrientationSnapshot` and `trackInterfaceOrientation`. `src/__mocks__/expo-screen-orientation.ts` (the real enum's values, plus `orientationListeners` for firing a turn) backs the interface-orientation tests
+- `src/__mocks__/react-native.ts` stands in for `react-native`. It has `AppState` + `emitAppState`/`appStateListeners` for `useBackgroundPause.test.tsx`, and `Dimensions.get` for `getOrientationSnapshot`
 - 163 tests across 22 suites in `src/__tests__/` (counts as of 2026-11-17)
 
 ## Removed: game settings and splash gating (2026-10-07)
@@ -169,24 +171,6 @@ Consequences for an app (the README's migration steps): with the key on, `RCTSta
 
 Verified in Solitaire on the iOS 27 simulator, Release builds linked against the iOS 27 SDK (a fake tilt fed in through a temporarily patched expo-sensors): hidden at +90, -90 and 180, shown again in portrait, no red box. **A dev-client build never hides it:** expo-dev-launcher inserts `DevLauncherViewController` between the window's root view controller and the `RNSNavigationController` (`ExpoDevLauncherReactDelegateHandler.swift` says so itself), and react-native-screens' swizzled `childViewControllerForStatusBarHidden` only checks the root's LAST child for an RNS controller, so the chain stops at the root. Forcing `statusBarHidden: true` on every screen changed nothing there. Release builds don't have the launcher's controller. Hiding the dev menu's floating button (its own full-screen `DevMenuFABWindow`, level `statusBar - 1`) changed nothing either.
 
-## A thin desktop window is a computer (2026-11-07)
-
-`useIsTouchPrimaryDevice` on the web used to count any window under 700 wide as a phone's, whatever
-the device, as a fallback for preview environments that don't report a coarse pointer. Jay, from
-DuelTastic: a thin desktop window still seated 2 Player face to face, one player upside down, and hid
-the keys pickers, and "It should only be face to face if on mobile or web-mobile". Now it's no fine
-primary pointer (`(pointer: fine)` doesn't match) and a touch screen (`maxTouchPoints > 0`, or a
-`(pointer: coarse)` finger), at any width: a phone or a tablet in its browser is touch, a computer in a
-thin window isn't, nor is a touch laptop or a tablet with a trackpad as its primary pointer. A coarse
-pointer stands in for touch points a phone emulator doesn't report (the Claude desktop app's browser
-pane reports 0 with a coarse pointer), and touch points for a device whose pointer is neither. It
-listens to the fine-pointer query only (no resize). Used across
-the fleet (hud's ControlSchemePicker and Settings rows, every How to Play's touch or keys copy,
-`@tastic/shell`'s `useAtComputer`), so a thin desktop window gets a computer's controls and copy
-everywhere. Released in 0.16.0 (a minor: a behavior change). Tests:
-`useIsTouchPrimaryDevice.web.test.ts` (a tablet and a phone, a computer wide and thin, a touch laptop, a
-phone emulator, the query and its change).
-
 ## Fixed-step accumulator and `NOMINAL_FRAME_MS` (2026-11-12)
 
 For Labyrinth (TiltTastic's first game, `../TiltTastic`, renamed from `../Labyrinth` on 2026-12-01; plan `../TiltTastic/PLAN.md`, sections 8 and 17; Jay approved 2026-11-12), whose marble physics steps at a fixed 1/120 s from `useGameLoop`'s variable dt. Released in 0.17.0 (2026-11-15).
@@ -197,15 +181,6 @@ For Labyrinth (TiltTastic's first game, `../TiltTastic`, renamed from `../Labyri
 - **The cap discards, it doesn't carry.** The tick count is clamped to `maxSteps * stepTicks` right after time is added, so time beyond `maxSteps` whole steps is dropped (no spiral of death) and a capped `advance` leaves `alpha` 0; under the cap the leftover is kept. The clamp also keeps a huge or `Infinity` dtMs inside the exact integer range.
 - Zero, negative and `NaN` dtMs add nothing (as `computeClampedDt` floors a rewound clock at 0). `stepMs` that isn't finite or rounds to under a tick, and a `maxSteps` that isn't a whole number of at least 1, throw `RangeError`.
 - Tests: `fixedStepAccumulator.test.ts` (the float loop's 4 vs. exactly 5 for 2.5 frames, directly and through `computeClampedDt`'s clamp; 2 steps and alpha 0 for 20,000 60 fps frames, from exact frame times and from timestamps; 144 Hz timestamps giving exactly 120 steps every second for a minute; the cap discarding; `reset`; zero/negative/NaN; seeded fuzz keeping alpha in [0, 1), the steps within the cap, and the time accounted for; argument checks; both exported from the root entry; and the state form: identical steps and alpha to the accumulator over 20,000 random frames, 5 steps for the clamp's worst case and 2 a 60 fps frame, a JSON copy stepping the same as the original, `resetFixedStep`, its own argument checks naming it, and its root exports).
-
-## `edgeDip`: tilt held upright (2026-11-15)
-
-Jay, on his Android: PuckTastic's tilt steering pushed the paddle to one side and then it never moved again. DeviceMotion's `rotation.gamma` is an Euler roll on both platforms, `atan2(-up.x, up.z)` for the up vector in the device's frame (Android's `getOrientation`, iOS's `CMAttitude.roll`). Held upright `up.z` is near 0, so `gamma` swings tens of degrees on a tremor, and past vertical it jumps by 180. PuckTastic fixed it first (its commit c36a589); this moves the fix here. Released in 0.17.0, with the fixed-step accumulator above and the dev dependencies refreshed (`@infinitetoken/tsconfig` ^0.7.0 and patch/minor updates; ESLint 10 and TypeScript 7 still can't move, as in the apps).
-
-- **`edgeDip(beta, gamma)`** (`src/interfaceOrientation/tilt.ts`, exported from `@tastic/core/interface-orientation`): `asin(clamp(sin(gamma) cos(beta), -1, 1))`, the right edge's dip below the horizon (`-up.x`). Continuous at every hold, `gamma` exactly lying flat. Callers pass it to `tiltToScreenAxes` in place of `gamma`, whose first parameter is now named `dip`. `tiltToScreenAxes` stays a pure axis mapping (it can't fix gamma alone: the fix needs beta too, and a caller may calibrate on the raw angles).
-- **README**, "Tilt on a turned screen": the example passes `edgeDip(rotation.beta, rotation.gamma)` and says why.
-- **Consumers** once released: PuckTastic (`shared/paddleGame/utils/tiltInput.ts`, drops its own copy) and Swirlio (`useTiltGravityCenter.ts`, drops its local copy of this entry). Labyrinth reads tilt through `@tastic/input`'s gravity vector, which had the same singularity in `computeTiltAngles`' roll, fixed there the same day.
-- Tests: `interfaceOrientationTilt.test.ts` builds what both platforms report from a hold (the right edge's dip, the top edge's raise, the screen facing up or past vertical, PuckTastic's `reported()`): the dip read back from flat to 89.9 degrees raised and lowered, either side of vertical where `gamma` jumps (by 180 for a level hold), a tremor held upright, and an edge straight down without `NaN` (10 of them fail with raw `gamma` in its place). `interfaceOrientationEntry.test.ts` lists `edgeDip` in the entry's exports.
 
 ## The inert helpers removed (2026-11-17)
 
